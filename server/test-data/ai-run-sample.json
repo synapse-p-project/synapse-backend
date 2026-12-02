@@ -1,0 +1,29 @@
+{
+  "requestId": "6f1c2a00-1111-2222-3333-444455556666",
+  "source": "KAKAOTALK",
+  "roomHash": null,
+  "trigger": "ROOM_EXIT",
+  "analyzer": "ai",
+  "status": "success",
+  "messageCount": 2,
+  "newMessageCount": 1,
+  "candidateCount": 1,
+  "elapsedMs": 2100,
+  "sessionStartedAt": "2026-11-29T00:01:10",
+  "sessionEndedAt": "2026-11-29T00:03:42",
+  "candidates": [
+    {
+      "candidateId": "aaaaaaaa-1111-2222-3333-444455556666",
+      "requestId": "6f1c2a00-1111-2222-3333-444455556666",
+      "source": "KAKAOTALK",
+      "analyzer": "ai",
+      "title": "기획 회의",
+      "date": "2026-11-29",
+      "time": "14:00",
+      "location": "4층 회의실",
+      "aiStatus": "AGREED",
+      "userRelated": "YES",
+      "discoveredAt": "2026-11-29T00:03:45"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "events": [
+    {
+      "eventId": "bbbbbbbb-1111-2222-3333-444455556666",
+      "outcome": "rejected",
+      "rejectReason": "not_mine",
+      "decidedAt": "2026-11-29T09:00:00",
+      "evidenceConsent": false,
+      "candidate": {
+        "candidateId": "aaaaaaaa-1111-2222-3333-444455556666",
+        "requestId": "6f1c2a00-1111-2222-3333-444455556666",
+        "source": "KAKAOTALK",
+        "analyzer": "ai",
+        "title": "기획 회의",
+        "date": "2026-11-29",
+        "time": "14:00",
+        "location": "4층 회의실",
+        "aiStatus": "AGREED",
+        "userRelated": "YES",
+        "discoveredAt": "2026-11-29T00:03:45"
+      }
+    }
+  ]
+}

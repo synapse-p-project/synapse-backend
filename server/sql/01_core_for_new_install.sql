@@ -1,0 +1,54 @@
+-- Use only for a NEW database. For an existing 5-table ai_schedule DB, run 02_admin_extension.sql only.
+CREATE DATABASE IF NOT EXISTS ai_schedule CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE ai_schedule;
+CREATE TABLE IF NOT EXISTS users (
+ id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ email VARCHAR(255) NOT NULL UNIQUE,
+ password_hash VARCHAR(255) NOT NULL,
+ name VARCHAR(100) NOT NULL,
+ timezone VARCHAR(64) NOT NULL DEFAULT 'Asia/Seoul',
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS user_preferences (
+ user_id BIGINT PRIMARY KEY,
+ workday_start TIME DEFAULT '09:00:00',
+ workday_end TIME DEFAULT '22:00:00',
+ min_break_minutes INT DEFAULT 10,
+ FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS auth_sessions (
+ id CHAR(36) PRIMARY KEY,
+ user_id BIGINT NOT NULL,
+ refresh_token_hash CHAR(64) NOT NULL,
+ expires_at DATETIME NOT NULL,
+ revoked_at DATETIME NULL,
+ FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS schedule_candidates (
+ id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ user_id BIGINT NOT NULL,
+ title VARCHAR(255) NOT NULL,
+ start_at DATETIME NULL,
+ end_at DATETIME NULL,
+ status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+ confidence DECIMAL(4,3) NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS events (
+ id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ user_id BIGINT NOT NULL,
+ source_candidate_id BIGINT NULL UNIQUE,
+ title VARCHAR(255) NOT NULL,
+ start_at DATETIME NOT NULL,
+ end_at DATETIME NOT NULL,
+ location VARCHAR(255) NULL,
+ notes TEXT NULL,
+ is_fixed BOOLEAN NOT NULL DEFAULT TRUE,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+ FOREIGN KEY (source_candidate_id) REFERENCES schedule_candidates(id) ON DELETE SET NULL,
+ INDEX idx_event_by_user_start (user_id,start_at)
+);

@@ -1,0 +1,286 @@
+openapi: 3.0.3
+info:
+  title: SSWEEK Unified API
+  version: 1.0.0
+  description: |
+    ai-schedule과 Synapse 관리자 웹 통합 API.
+    관리자 웹 규칙 및 평가 수치는 실제 제공/측정된 경우에만 표시합니다.
+servers:
+  - url: http://localhost:4000/api/v1
+components:
+  securitySchemes:
+    userBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    adminBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Error:
+      type: object
+      required: [success, error]
+      properties:
+        success: {type: boolean, example: false}
+        error:
+          type: object
+          properties:
+            code: {type: string}
+            message: {type: string}
+    EventInput:
+      type: object
+      required: [title, startAt, endAt]
+      properties:
+        title: {type: string, maxLength: 255}
+        startAt: {type: string, format: date-time, example: '2026-11-25T14:00:00+09:00'}
+        endAt: {type: string, format: date-time, example: '2026-11-25T15:00:00+09:00'}
+        location: {type: string, nullable: true}
+        description: {type: string, nullable: true}
+    Event:
+      allOf:
+        - $ref: '#/components/schemas/EventInput'
+        - type: object
+          properties:
+            id: {type: integer}
+    Log:
+      type: object
+      properties:
+        logId: {type: string, example: LOG-000001}
+        createdAt: {type: string, format: date-time, nullable: true}
+        eventType: {type: string, enum: [processing, error]}
+        targetType: {type: string, enum: [schedule, todo], nullable: true}
+        result: {type: string}
+        status: {type: string, enum: [success, failure, needs_review]}
+        analysisVersion: {type: string, nullable: true}
+        extracted: {type: object, nullable: true, additionalProperties: true}
+        errorCode: {type: string, nullable: true}
+        errorMessage: {type: string, nullable: true}
+  responses:
+    Unauthorized:
+      description: 인증 필요 또는 만료
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+paths:
+  /health:
+    get:
+      summary: 서버 상태
+      responses:
+        '200': {description: 정상}
+  /auth/register:
+    post:
+      summary: 회원가입
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, nickname]
+              properties:
+                email: {type: string, format: email}
+                password: {type: string, minLength: 8}
+                nickname: {type: string}
+      responses:
+        '201': {description: 생성됨}
+        '409': {description: 중복 이메일}
+  /auth/login:
+    post:
+      summary: 일반 사용자 로그인
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string}
+                password: {type: string}
+      responses:
+        '200': {description: 사용자 JWT 및 계정 정보}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /auth/me:
+    get:
+      summary: 로그인 사용자 정보
+      security: [{userBearer: []}]
+      responses:
+        '200': {description: 사용자 정보}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /events:
+    get:
+      summary: 내 일정 목록
+      security: [{userBearer: []}]
+      responses:
+        '200':
+          description: 일정 목록
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: {type: boolean}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/Event'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      summary: 일정 등록
+      security: [{userBearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EventInput'}
+      responses:
+        '201': {description: 등록됨}
+        '400': {description: 잘못된 일정 시간}
+  /events/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer}
+    get:
+      summary: 일정 상세
+      security: [{userBearer: []}]
+      responses:
+        '200': {description: 일정 상세}
+        '404': {description: 일정 없음}
+    patch:
+      summary: 일정 수정
+      security: [{userBearer: []}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: {type: string}
+                startAt: {type: string, format: date-time}
+                endAt: {type: string, format: date-time}
+                location: {type: string, nullable: true}
+                description: {type: string, nullable: true}
+      responses:
+        '200': {description: 변경됨}
+        '404': {description: 일정 없음}
+    delete:
+      summary: 일정 삭제
+      security: [{userBearer: []}]
+      responses:
+        '200': {description: 삭제됨}
+        '404': {description: 일정 없음}
+  /analysis:
+    post:
+      summary: 규칙 기반 텍스트 분석 및 로그 기록
+      security: [{userBearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: {type: string}
+      responses:
+        '200': {description: 추출 결과 및 로그 ID}
+        '422': {description: 이미지 단독 분석은 지원하지 않음}
+  /admin/auth/login:
+    post:
+      summary: 관리자 로그인
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: {type: string}
+                password: {type: string}
+      responses:
+        '200': {description: 관리자 JWT와 관리자 정보}
+        '401': {description: 계정/비밀번호 불일치}
+  /admin/auth/logout:
+    post:
+      summary: 관리자 로그아웃 및 세션 철회
+      security: [{adminBearer: []}]
+      responses:
+        '200': {description: 세션 철회 완료}
+  /admin/auth/me:
+    get:
+      summary: 관리자 로그인 정보
+      security: [{adminBearer: []}]
+      responses:
+        '200': {description: 관리자 정보}
+  /admin/logs:
+    get:
+      summary: 처리/오류 분석 로그 목록
+      security: [{adminBearer: []}]
+      parameters:
+        - {name: targetType, in: query, schema: {type: string, enum: [schedule, todo]}}
+        - {name: status, in: query, schema: {type: string, enum: [success, failure, needs_review]}}
+        - {name: eventType, in: query, schema: {type: string, enum: [processing, error]}}
+        - {name: result, in: query, schema: {type: string}}
+        - {name: logId, in: query, schema: {type: string}}
+        - {name: startDate, in: query, schema: {type: string, format: date}}
+        - {name: endDate, in: query, schema: {type: string, format: date}}
+        - {name: page, in: query, schema: {type: integer, default: 1, minimum: 1}}
+        - {name: size, in: query, schema: {type: integer, default: 20, minimum: 1, maximum: 100}}
+      responses:
+        '200':
+          description: 총 수와 페이지 목록
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: {type: integer}
+                  page: {type: integer}
+                  size: {type: integer}
+                  logs:
+                    type: array
+                    items: {$ref: '#/components/schemas/Log'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /admin/logs/{id}:
+    get:
+      summary: 분석 로그 상세
+      security: [{adminBearer: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 로그 상세
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Log'}
+        '404': {description: 로그 없음}
+  /admin/analysis/active:
+    get:
+      summary: 현재 적용된 분석 방식과 버전
+      security: [{adminBearer: []}]
+      responses:
+        '200': {description: 분석 방식}
+  /admin/rules:
+    get:
+      summary: 규칙 메타데이터 목록 (없으면 빈 배열)
+      security: [{adminBearer: []}]
+      responses:
+        '200': {description: 규칙 목록}
+  /admin/rules/{id}:
+    get:
+      summary: 규칙 메타데이터 상세
+      security: [{adminBearer: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: 규칙 상세}
+        '404': {description: 규칙 없음}
+  /admin/analysis/evaluation:
+    get:
+      summary: AI 평가 지표 요약. 측정 이전은 null.
+      security: [{adminBearer: []}]
+      responses:
+        '200': {description: 평가 요약 또는 미측정 상태}
