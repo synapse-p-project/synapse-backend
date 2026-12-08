@@ -31,28 +31,50 @@ function smtp() {
   return transport;
 }
 
-const PURPOSE_TEXT = {signup: '회원가입 이메일 인증', reset: '비밀번호 재설정'};
+// 메일 종류별 제목과 안내 문장
+const MAILS = {
+  signup: {
+    log: '회원가입 이메일 인증',
+    subject: '[쓰윽] 회원가입 이메일 인증번호',
+    body: '쓰윽 회원가입 이메일 인증 메일입니다. 위 인증번호를 앱에 입력하여 이메일 인증을 완료해 주세요.',
+  },
+  reset: {
+    log: '비밀번호 재설정',
+    subject: '[쓰윽] 비밀번호 재설정 인증번호',
+    body: '쓰윽 비밀번호 재설정 메일입니다. 위 인증번호를 앱에 입력하여 비밀번호를 재설정해 주세요.',
+  },
+};
 
-/** 인증번호 메일을 보냅니다. 실패하면 예외를 던집니다. */
-export async function sendCodeMail(to, code, purpose) {
-  const what = PURPOSE_TEXT[purpose];
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) =>
+  ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+
+/**
+ * 인증번호 메일을 보냅니다. 실패하면 예외를 던집니다.
+ * @param name 가입된 계정 이름(비밀번호 재설정). 가입 전에는 이름을 넣지 않습니다.
+ */
+export async function sendCodeMail(to, code, purpose, {name = null, ttlMinutes = 10} = {}) {
+  const mail = MAILS[purpose];
   if (mode === 'log') {
-    console.log(`[MAIL:log] ${what} → ${to} 인증번호 ${code}`);
+    console.log(`[MAIL:log] ${mail.log} → ${to} 인증번호 ${code}`);
     return;
   }
   if (!mailConfigured()) throw new Error('MAIL_NOT_CONFIGURED');
-  const from = process.env.MAIL_FROM || process.env.SMTP_USER;
+  const greeting = name ? `${name} 님, 안녕하세요!` : '안녕하세요!';
+  const expiry = `인증번호는 ${ttlMinutes}분 후에 만료됩니다. ${ttlMinutes}분 내로 입력해 주세요.`;
+  const line = 'margin:0 0 6px;font-size:15px;line-height:1.6';
   await smtp().sendMail({
-    from,
+    from: process.env.MAIL_FROM || process.env.SMTP_USER,
     to,
-    subject: `[쓰윽] ${what} 인증번호`,
-    text: [
-      `쓰윽 ${what} 인증번호입니다.`,
-      '',
-      `인증번호: ${code}`,
-      '',
-      '앱 화면에 위 6자리 번호를 입력해 주세요. 번호는 10분 동안만 사용할 수 있습니다.',
-      '본인이 요청하지 않았다면 이 메일을 무시해 주세요.',
+    subject: mail.subject,
+    // html을 열 수 없는 메일 앱에서 보이는 내용
+    text: [`인증번호: ${code}`, '', greeting, mail.body, `중요: ${expiry}`].join('\n'),
+    html: [
+      `<div style="font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif">`,
+      `<p style="margin:0 0 14px;font-size:24px;line-height:1.4">인증번호: <b>${code}</b></p>`,
+      `<p style="${line}">${escapeHtml(greeting)}</p>`,
+      `<p style="${line}">${mail.body}</p>`,
+      `<p style="${line}"><b>중요:</b> ${expiry}</p>`,
+      '</div>',
     ].join('\n'),
   });
 }

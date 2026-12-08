@@ -66,6 +66,11 @@ async function emailTaken(email) {
   return rows.length > 0;
 }
 
+async function accountName(email) {
+  const [rows] = await db.query('SELECT name FROM users WHERE email=? LIMIT 1', [email]);
+  return rows[0]?.name ?? null;
+}
+
 /**
  * 가장 최근의 유효한 인증번호와 비교합니다. 틀리면 시도 횟수를 올리고, 5회째에 폐기합니다.
  * @returns 일치한 email_verifications 행 id, 아니면 null
@@ -102,7 +107,8 @@ router.post('/email/code', async (req, res, next) => {
     const purpose = req.body?.purpose === 'reset' ? 'reset' : req.body?.purpose === 'signup' ? 'signup' : null;
     if (!validEmail(email) || !purpose) return invalid(res, '이메일과 요청 종류를 확인해주세요.');
     if (!codeRequestsByIp(req.ip)) return tooMany(res);
-    const taken = await emailTaken(email);
+    const name = await accountName(email);
+    const taken = name !== null;
     if (purpose === 'signup' && taken) return fail(res, 409, 'ALREADY_EXISTS', '이미 가입된 이메일입니다.');
     // 재설정: 가입되지 않은 이메일이어도 같은 응답을 주어 가입 여부를 알려주지 않음
     if (purpose === 'reset' && !taken) return res.json({success: true, data: {expiresInSeconds: CODE_TTL_MINUTES * 60}});
@@ -125,7 +131,8 @@ router.post('/email/code', async (req, res, next) => {
        VALUES (?,?,?,UTC_TIMESTAMP(),UTC_TIMESTAMP() + INTERVAL ? MINUTE)`,
       [email, purpose, codeHash(email, purpose, code), CODE_TTL_MINUTES]);
     try {
-      await sendCodeMail(email, code, purpose);
+      // 가입 전에는 이름이 확인되지 않았으므로 재설정 메일에만 계정 이름을 넣음
+      await sendCodeMail(email, code, purpose, {name: purpose === 'reset' ? name : null, ttlMinutes: CODE_TTL_MINUTES});
     } catch (error) {
       await db.query('DELETE FROM email_verifications WHERE id=?', [saved.insertId]);
       console.error('[MAIL error]', error.code || error.message);
