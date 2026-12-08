@@ -15,8 +15,9 @@ MySQL Workbench에서 아래 파일만 순서대로 실행합니다.
 
 1. `server/sql/02_admin_extension.sql` — `admin_accounts`, `admin_sessions`, `analysis_logs`, `analysis_configs`, `analysis_rules`
 2. `server/sql/03_ai_feedback.sql` — Android 앱 분석 기록·후보 처리 결과 테이블
+3. `server/sql/04_email_verification.sql` — 회원가입 이메일 인증번호 테이블, `users.email_verified_at`·`users.token_version` 칼럼 (여러 번 실행해도 안전)
 
-**새로 설치한 MySQL**이면 `01_core_for_new_install.sql` → `02_admin_extension.sql` → `03_ai_feedback.sql` 순서로 실행합니다.
+**새로 설치한 MySQL**이면 `01_core_for_new_install.sql` → `02_admin_extension.sql` → `03_ai_feedback.sql` → `04_email_verification.sql` 순서로 실행합니다.
 `server/sql/archive/legacy_uploaded_schema_REFERENCE_ONLY.sql`은 다른 테이블 구조의 참고 자료라서 실행하지 않습니다.
 
 기존 `users`는 `name` 컬럼, `events`는 `start_at`/`end_at`/`notes` 컬럼이 있다고 가정합니다. 실제 DB가 다르면 `DESCRIBE users; DESCRIBE events;`로 확인하세요.
@@ -45,6 +46,12 @@ npm.cmd run dev
 
 `FRONTEND_ORIGINS`에는 사용자 웹·관리자 웹의 주소(쉼표 구분)를 넣어야 브라우저 요청이 허용됩니다.
 
+### 인증 메일 (회원가입·비밀번호 재설정)
+
+`.env`의 `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`으로 6자리 인증번호 메일을 보냅니다.
+Gmail은 2단계 인증을 켠 팀 계정에서 발급한 16자리 "앱 비밀번호"를 `SMTP_PASS`에 넣습니다(`smtp.gmail.com`, 587).
+로컬 개발에서는 `MAIL_MODE=log`로 두면 메일 대신 서버 로그에 `[MAIL:log] ... 인증번호 123456`이 출력됩니다.
+
 ## 3. 관리자 계정 만들기 (최초 1회)
 
 `server/.env`에 임시로 추가합니다. 비밀번호는 12자 이상이고 DB 비밀번호와 달라야 합니다.
@@ -62,7 +69,9 @@ npm.cmd run create-admin
 
 ## 4. API 요약
 
-- 사용자: `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `GET/POST /api/v1/events`, `GET/PATCH/DELETE /api/v1/events/:id`, `POST /api/v1/analysis`
+- 계정: `POST /api/v1/auth/email/check` → `POST /api/v1/auth/email/code`(`purpose`: `signup`/`reset`) → `POST /api/v1/auth/email/verify` → `POST /api/v1/auth/register`(`verificationToken` 필요), `POST /api/v1/auth/login`, `POST /api/v1/auth/password/reset`, `GET/PATCH/DELETE /api/v1/auth/me`, `POST /api/v1/auth/me/password`
+  - 인증번호: 10분 유효, 5회 틀리면 폐기, 같은 메일 재발송 60초 간격·1시간 5회. 비밀번호 변경·재설정 시 기존 로그인 토큰은 모두 무효
+- 사용자 데이터: `GET/POST /api/v1/events`, `GET/PATCH/DELETE /api/v1/events/:id`, `POST /api/v1/analysis`
 - 관리자: `POST /api/v1/admin/auth/login`, `POST /api/v1/admin/auth/logout`, `GET /api/v1/admin/auth/me`, `GET /api/v1/admin/logs`, `GET /api/v1/admin/logs/:id`, `GET /api/v1/admin/analysis/active`, `GET /api/v1/admin/analysis/evaluation`, `GET /api/v1/admin/rules`, `GET /api/v1/admin/rules/:id`
 - Android 앱 (`X-App-Key`, `X-Client-Id` 헤더 필요): `POST /api/v1/ai/runs`, `POST /api/v1/ai/feedback` — 요청 예시는 `server/test-data/`
 - 기존 경로 `/api/auth`, `/api/schedules`, `/api/analysis`, `/api/admin`도 하위 호환용으로 동작

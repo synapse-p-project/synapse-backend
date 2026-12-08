@@ -20,6 +20,7 @@ test('user and admin APIs coexist with separate access control (mock database)',
    if(query.includes('FROM analysis_rules'))return [[]];
    if(query.includes('COUNT(*) AS total FROM analysis_logs'))return [[{total:1}]];
    if(query.includes('FROM analysis_logs'))return [[{id:1,user_id:3,event_type:'processing',target_type:'schedule',result:'schedule_candidate',status:'success',processing_time_ms:2,analysis_version:'rule-v1',extracted:JSON.stringify({title:'회의',date:'2026-11-25',time:'14:00'}),created_at:'2026-11-24 11:00:00'}]];
+   if(query.includes('SELECT token_version FROM users WHERE id='))return [[{token_version:0}]];
    if(query.includes('FROM users WHERE email='))return [[{id:3,email:'user@test.invalid',name:'사용자',password_hash:hash}]];
    if(query.includes('FROM events WHERE user_id='))return [[]];
    throw new Error('Unexpected SQL in API test: '+query);
@@ -50,5 +51,45 @@ test('user and admin APIs coexist with separate access control (mock database)',
    assert.equal((await get('/api/v1/events',userToken)).status,200);
    assert.equal((await post('/api/v1/admin/auth/logout',{},adminToken)).status,200);
    assert.equal((await get('/api/v1/admin/logs',adminToken)).status,401);
+ }finally{await new Promise(resolve=>server.close(resolve));db.query=oldQuery}
+});
+
+test('sign-up requires a server-issued email verification token (mock database)',async()=>{
+ const oldQuery=db.query;
+ db.query=async(query)=>{throw new Error('Unexpected SQL in sign-up test: '+query)};
+ const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s))});
+ const root=`http://127.0.0.1:${server.address().port}/api/v1/auth`;
+ const post=(path,body)=>fetch(root+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ try{
+   const body={email:'new@test.invalid',password:'GoodPass123',name:'새 사용자'};
+   assert.equal((await post('/register',body)).status,403,'register without verification token');
+   assert.equal((await post('/register',{...body,verificationToken:'forged'})).status,403);
+   assert.equal((await post('/register',{...body,password:'short1'})).status,400,'weak password');
+   assert.equal((await post('/register',{...body,password:'onlyletters'})).status,400,'password needs a digit');
+   assert.equal((await post('/email/verify',{email:'new@test.invalid',code:'12ab56'})).status,400,'code must be 6 digits');
+   assert.equal((await post('/email/code',{email:'new@test.invalid',purpose:'other'})).status,400);
+   assert.equal((await post('/password/reset',{email:'new@test.invalid',code:'123456',newPassword:'nope'})).status,400);
+ }finally{await new Promise(resolve=>server.close(resolve));db.query=oldQuery}
+});
+
+test('a login token stops working after the password version changes (mock database)',async()=>{
+ const oldQuery=db.query;
+ const hash=await bcrypt.hash('GoodTestPassword123',4);
+ let version=0;
+ db.query=async(query)=>{
+   if(query.includes('FROM users WHERE email='))return [[{id:5,email:'u@test.invalid',name:'U',password_hash:hash,token_version:version}]];
+   if(query.includes('SELECT token_version FROM users WHERE id='))return [[{token_version:version}]];
+   if(query.includes('SELECT id,email,name FROM users WHERE id='))return [[{id:5,email:'u@test.invalid',name:'U'}]];
+   throw new Error('Unexpected SQL in token test: '+query);
+ };
+ const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s))});
+ const root=`http://127.0.0.1:${server.address().port}/api/v1/auth`;
+ try{
+   const login=await fetch(root+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'u@test.invalid',password:'GoodTestPassword123'})});
+   const token=(await login.json()).token;
+   const me=()=>fetch(root+'/me',{headers:{Authorization:`Bearer ${token}`}});
+   assert.equal((await me()).status,200);
+   version=1;
+   assert.equal((await me()).status,401,'old token rejected after password change');
  }finally{await new Promise(resolve=>server.close(resolve));db.query=oldQuery}
 });

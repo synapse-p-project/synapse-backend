@@ -13,11 +13,13 @@ if (!process.env.APP_API_KEY || process.env.APP_API_KEY.length < 16) {
   console.warn('APP_API_KEY가 없거나 16자 미만이라 앱의 /api/v1/ai 요청은 모두 401로 거절됩니다.');
 }
 const app=express();
+// Nginx(같은 서버)가 넘겨준 X-Forwarded-For로 실제 접속 IP를 사용 (로그인·인증번호 시도 제한용)
+app.set('trust proxy','loopback');
 const allowed=(process.env.FRONTEND_ORIGINS||'http://localhost:5173').split(',').map(x=>x.trim());
 // Android 앱은 Origin 헤더를 보내지 않으므로 !origin 조건으로 통과합니다.
 app.use(cors({origin(origin,cb){if(!origin||allowed.includes(origin))return cb(null,true);cb(new Error('CORS_ORIGIN_DENIED'))}}));
 app.use(express.json({limit:'1mb'}));
-// 관리자 웹(synapse-admin-web)은 S3/CloudFront 등에서 별도로 호스팅합니다.
+// 관리자 웹(synapse-admin-web)은 같은 EC2의 Nginx가 /admin/ 경로로 제공합니다.
 const health=(req,res)=>res.json({success:true,message:'SSWEEK API 정상 작동'});
 app.get('/api/health',health);
 app.get('/api/v1/health',health);

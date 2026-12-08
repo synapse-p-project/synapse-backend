@@ -1,7 +1,8 @@
 import 'dotenv/config';
 import db from '../src/db.js';
 const expected={
- users:['id','email','password_hash','name'],
+ users:['id','email','password_hash','name','email_verified_at','token_version'],
+ email_verifications:['id','email','purpose','code_hash','attempts','expires_at','consumed_at'],
  events:['id','user_id','title','start_at','end_at','location','notes'],
  admin_accounts:['id','username','password_hash','is_active'],
  admin_sessions:['id','admin_id','expires_at','revoked_at'],

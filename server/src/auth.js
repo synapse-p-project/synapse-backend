@@ -1,19 +1,32 @@
 import jwt from 'jsonwebtoken';
 import db from './db.js';
 
-export function auth(req,res,next) {
+export async function auth(req,res,next) {
   const match = /^Bearer (\S+)$/.exec(req.headers.authorization || '');
   if (!match) return res.status(401).json({success:false,error:{code:'UNAUTHORIZED',message:'로그인이 필요합니다.'}});
+  let payload;
   try {
     // A normal user's token cannot be used for admin endpoints, and vice versa.
-    const payload = jwt.verify(match[1], process.env.JWT_SECRET, {
+    payload = jwt.verify(match[1], process.env.JWT_SECRET, {
       issuer:'ssweek', audience:'ssweek-user', algorithms:['HS256']
     });
-    req.user = {id:Number(payload.sub), email:payload.email};
-    if (!Number.isSafeInteger(req.user.id) || req.user.id <= 0) throw new Error('INVALID_SUB');
-    next();
   } catch {
     return res.status(401).json({success:false,error:{code:'UNAUTHORIZED',message:'유효하지 않거나 만료된 토큰입니다.'}});
+  }
+  const id = Number(payload.sub);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return res.status(401).json({success:false,error:{code:'UNAUTHORIZED',message:'유효하지 않거나 만료된 토큰입니다.'}});
+  }
+  try {
+    // 탈퇴했거나 비밀번호를 바꾼(token_version 증가) 계정의 예전 토큰은 거절
+    const [rows] = await db.query('SELECT token_version FROM users WHERE id=? LIMIT 1', [id]);
+    if (!rows.length || Number(rows[0].token_version ?? 0) !== Number(payload.ver ?? 0)) {
+      return res.status(401).json({success:false,error:{code:'UNAUTHORIZED',message:'로그인이 만료되었습니다. 다시 로그인해주세요.'}});
+    }
+    req.user = {id, email:payload.email};
+    next();
+  } catch (error) {
+    next(error);
   }
 }
 
